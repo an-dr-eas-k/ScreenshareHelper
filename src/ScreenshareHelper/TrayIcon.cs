@@ -17,7 +17,7 @@ namespace ScreenshareHelper
 
         private readonly Form1 owner;
         private readonly NotifyIcon icon;
-        private readonly ToolStripMenuItem normal, camera, virtualMonitor, setArea, areaFrame, mouse, autostart;
+        private readonly ToolStripMenuItem normal, camera, virtualMonitor, setArea, areaFrame, mouse, autostart, rescueWindows;
         private readonly ToolStripMenuItem installCamera, uninstallCamera, installDriver, uninstallDriver;
         private Action balloonAction; // what clicking the current notification does
         private bool driverWarning;
@@ -33,6 +33,11 @@ namespace ScreenshareHelper
             setArea = new ToolStripMenuItem("Set area...", null, (s, e) => owner.BeginSetArea());
             areaFrame = new ToolStripMenuItem("Red frame around the area", null, (s, e) => owner.ShowAreaFrame = !owner.ShowAreaFrame);
             mouse = new ToolStripMenuItem("Mouse pointer", null, (s, e) => owner.CopyMouse = !owner.CopyMouse);
+            rescueWindows = new ToolStripMenuItem("Move windows off the virtual monitor", null, async (s, e) =>
+            {
+                int moved = await owner.RescueWindowsNowAsync();
+                ShowInfo(moved == 0 ? "No windows found on the virtual monitor." : $"Moved {moved} window(s) to the main monitor.");
+            });
             autostart = new ToolStripMenuItem("Start with Windows", null, (s, e) => Autostart = !Autostart);
 
             installCamera = new ToolStripMenuItem("Install virtual camera", null, (s, e) => owner.InstallCamera());
@@ -52,7 +57,7 @@ namespace ScreenshareHelper
             menu.Items.AddRange(new ToolStripItem[]
             {
                 normal, camera, virtualMonitor, new ToolStripSeparator(),
-                setArea, areaFrame, mouse, new ToolStripSeparator(),
+                setArea, areaFrame, mouse, rescueWindows, new ToolStripSeparator(),
                 autostart, setup, new ToolStripSeparator(),
                 new ToolStripMenuItem("Exit", null, (s, e) => owner.ExitApp())
             });
@@ -95,6 +100,7 @@ namespace ScreenshareHelper
             virtualMonitor.Checked = mode == AppMode.VirtualMonitor;
             areaFrame.Checked = owner.ShowAreaFrame;
             areaFrame.Enabled = mode == AppMode.VirtualMonitor;
+            rescueWindows.Enabled = mode == AppMode.VirtualMonitor;
             mouse.Checked = owner.CopyMouse;
             autostart.Checked = Autostart;
 

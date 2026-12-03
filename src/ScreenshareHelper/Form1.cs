@@ -718,6 +718,8 @@ namespace ScreenshareHelper
                 var latestResolution = VirtualMonitorForm.ParseResolution(Settings.Default.VirtualMonitorResolution);
                 if (latestArea != area || latestResolution != resolution)
                     form.SetArea(latestArea, latestResolution);
+                // Windows may have placed windows on the new monitor, e.g. restored from before the layout change
+                _ = RescueWindowsAsync(2000, 3000);
             }
             catch (Exception ex)
             {
@@ -827,12 +829,69 @@ namespace ScreenshareHelper
                 Invalidate();
             }
             else if (mode == AppMode.VirtualMonitor && virtualMonitor != null)
-                ShowVirtualMonitor(quiet: true);
+            {
+                if (Visible)
+                    ShowVirtualMonitor(quiet: true);
+                else
+                    _ = RecycleVirtualMonitorAsync();
+            }
             // camera: the capture reads the area from the settings
 
             if (change == AreaProfiles.Change.Moved)
                 PromptForNewArea();
         }
+
+        /// <summary>
+        /// A real monitor came or went: Windows may have moved windows onto the virtual monitor, where nobody can reach
+        /// them. Removing the monitor makes Windows move them off again; the watchdog adds it back once the layout is
+        /// quiet (not earlier, see <see cref="TopologySettleMs"/>) and rescues what Windows put there meanwhile.
+        /// </summary>
+        private async Task RecycleVirtualMonitorAsync()
+        {
+            if (watchdogBusy || closing)
+                return;
+            watchdogBusy = true;
+            try
+            {
+                var current = virtualMonitor;
+                if (current == null)
+                    return;
+                virtualMonitor = null;
+                current.Close();
+                await current.ReleaseResourcesAsync();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+            }
+            finally
+            {
+                watchdogBusy = false;
+            }
+            await RescueWindowsAsync(2000, 3000);
+        }
+
+        /// <summary>Moves windows off the virtual monitor after each of the delays (ms): Windows may restore positions late.</summary>
+        private async Task RescueWindowsAsync(params int[] delays)
+        {
+            try
+            {
+                foreach (var delay in delays)
+                {
+                    await Task.Delay(delay);
+                    if (closing)
+                        return;
+                    await Task.Run(WindowRescue.MoveOffVirtualMonitors);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex);
+            }
+        }
+
+        /// <summary>Tray menu: moves the windows that ended up on the virtual monitor to the real one. Returns how many.</summary>
+        public async Task<int> RescueWindowsNowAsync() => await Task.Run(WindowRescue.MoveOffVirtualMonitors);
 
         /// <summary>The area was not on any monitor of the new layout and was moved to the primary monitor.</summary>
         private void PromptForNewArea()

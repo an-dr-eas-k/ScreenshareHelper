@@ -36,6 +36,7 @@ Priority: 🔴 high · 🟡 medium · 🟢 nice to have
 
 ## Done
 - [x] Performance: DXGI capture copies only the changed regions and ignores activity outside the shared area; the virtual monitor scales the area on the GPU (D3D11 video processor into a swap chain of the window, mouse pointer drawn on top with GDI) instead of GDI+ scaling on the CPU, CPU use of the app dropped from ~0.55 to ~0.07 cores; falls back to the CPU path if the GPU path fails
+- [x] Windows stranded on the virtual monitor after a real monitor went away (dock, lid, monitor switch): the virtual monitor is removed on a physical layout change (Windows moves the windows off) and re-added once the layout is quiet, windows still on it are moved to the main monitor (also tray: "Move windows off the virtual monitor")
 - [x] Areas remembered per monitor layout (dock, lid closed, other primary monitor): known layouts restore their areas, a new one keeps them if they still lie on a monitor, otherwise asks to set the area (#23)
 - [x] Tray icon with modes Normal / Virtual camera / Virtual monitor (remembered, no window in camera/vmon mode, "Set area..."), red frame and mouse pointer toggles, Start with Windows, Setup (install/uninstall camera and Parsec driver) (#22)
 - [x] Robust capture: errors are retried instead of a permanent GDI fallback, error message cleared once capture works again; WGC dropped (exe 28 MB → 1.9 MB); CLI reduced to `-n`, `-i`, `--color` (#22)

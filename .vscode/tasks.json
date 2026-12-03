@@ -27,7 +27,23 @@
             "problemMatcher": "$msCompile"
         },
         {
+            // native virtual camera DLL, picked up by the publish below; MSBuild comes with Visual Studio (C++ workload)
+            "label": "build virtual camera",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-Command",
+                "$vw = 'C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe'; $ms = & $vw -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\\**\\Bin\\MSBuild.exe' | Select-Object -First 1; if (-not $ms) { Write-Error 'MSBuild not found (install Visual Studio with the C++ desktop workload)'; exit 1 }; & $ms ScreenshareHelper.VirtualCamera\\ScreenshareHelper.VirtualCamera.vcxproj -p:Configuration=Release -p:Platform=x64 -m -nologo; exit $LASTEXITCODE"
+            ],
+            "options": {
+                "cwd": "src"
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
             "label": "publish",
+            "dependsOn": "build virtual camera",
             "command": "dotnet",
             "type": "shell",
             "args": [

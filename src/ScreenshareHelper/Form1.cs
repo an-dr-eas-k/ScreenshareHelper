@@ -623,6 +623,7 @@ namespace ScreenshareHelper
                 virtualMonitor = new VirtualMonitorForm(area, resolution);
                 virtualMonitor.FormClosed += VirtualMonitor_FormClosed;
                 virtualMonitor.Show();
+                virtualMonitor.FlashAreaFrame();
                 return true;
             }
             catch (Exception ex)
@@ -709,6 +710,7 @@ namespace ScreenshareHelper
                 form.FormClosed += VirtualMonitor_FormClosed;
                 virtualMonitor = form;
                 form.Show();
+                form.FlashAreaFrame();
                 watchdogFailures = 0;
                 repairOffered = false;
                 tray?.SetDriverWarning(false);
@@ -831,9 +833,12 @@ namespace ScreenshareHelper
             else if (mode == AppMode.VirtualMonitor && virtualMonitor != null)
             {
                 if (Visible)
+                {
                     ShowVirtualMonitor(quiet: true);
+                    virtualMonitor?.FlashAreaFrame();
+                }
                 else
-                    _ = RecycleVirtualMonitorAsync();
+                    _ = RecycleVirtualMonitorAsync(); // the watchdog flashes the frame when it adds the monitor again
             }
             // camera: the capture reads the area from the settings
 
@@ -881,7 +886,9 @@ namespace ScreenshareHelper
                     await Task.Delay(delay);
                     if (closing)
                         return;
-                    await Task.Run(WindowRescue.MoveOffVirtualMonitors);
+                    int moved = await Task.Run(WindowRescue.MoveOffVirtualMonitors);
+                    if (moved > 0)
+                        virtualMonitor?.FlashAreaFrame();
                 }
             }
             catch (Exception ex)
@@ -891,7 +898,13 @@ namespace ScreenshareHelper
         }
 
         /// <summary>Tray menu: moves the windows that ended up on the virtual monitor to the real one. Returns how many.</summary>
-        public async Task<int> RescueWindowsNowAsync() => await Task.Run(WindowRescue.MoveOffVirtualMonitors);
+        public async Task<int> RescueWindowsNowAsync()
+        {
+            int moved = await Task.Run(WindowRescue.MoveOffVirtualMonitors);
+            if (moved > 0)
+                virtualMonitor?.FlashAreaFrame();
+            return moved;
+        }
 
         /// <summary>The area was not on any monitor of the new layout and was moved to the primary monitor.</summary>
         private void PromptForNewArea()

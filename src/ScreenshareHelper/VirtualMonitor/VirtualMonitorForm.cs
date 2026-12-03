@@ -21,6 +21,9 @@ namespace ScreenshareHelper.VirtualMonitor
         private Size? resolution;
         private ResilientCapture capture = new ResilientCapture();
         private AreaFrameForm areaFrame;
+        private bool frameIsTemporary; // shown only for a moment (see FlashAreaFrame), the setting is off
+        private readonly Timer flashTimer = new Timer { Interval = FlashMs };
+        private const int FlashMs = 5000;
         private long lastBringToTop;
         private Bitmap frame;
         private readonly Timer captureTimer = new Timer();
@@ -88,6 +91,7 @@ namespace ScreenshareHelper.VirtualMonitor
             captureTimer.Interval = 1000 / Program.Fps;
             captureTimer.Tick += CaptureTimer_Tick;
             captureTimer.Start();
+            flashTimer.Tick += FlashTimer_Tick;
         }
 
         /// <summary>Plugs in and configures a virtual monitor. Can block for many seconds if the driver is stuck: not for the UI thread.</summary>
@@ -128,24 +132,66 @@ namespace ScreenshareHelper.VirtualMonitor
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         public bool ShowAreaFrame
         {
-            get => areaFrame != null;
+            get => areaFrame != null && !frameIsTemporary;
             set
             {
                 if (value == ShowAreaFrame)
                     return;
                 if (value)
                 {
+                    if (areaFrame != null)
+                    {
+                        // the temporary frame stays
+                        flashTimer.Stop();
+                        frameIsTemporary = false;
+                        return;
+                    }
                     areaFrame = new AreaFrameForm(area);
                     if (Visible)
                         areaFrame.Show();
                 }
                 else
                 {
+                    flashTimer.Stop();
+                    frameIsTemporary = false;
                     areaFrame.Close();
                     areaFrame.Dispose();
                     areaFrame = null;
                 }
             }
+        }
+
+        /// <summary>
+        /// Shows the red frame for a few seconds even if it is switched off, e.g. when the shared area was set up again
+        /// after a layout change, so you see where it is. Nothing to do if the frame is on anyway.
+        /// </summary>
+        public void FlashAreaFrame()
+        {
+            if (display == null || IsDisposed)
+                return;
+            if (areaFrame == null)
+            {
+                areaFrame = new AreaFrameForm(area);
+                frameIsTemporary = true;
+                if (Visible)
+                    areaFrame.Show();
+            }
+            if (frameIsTemporary)
+            {
+                flashTimer.Stop();
+                flashTimer.Start();
+            }
+        }
+
+        private void FlashTimer_Tick(object sender, EventArgs e)
+        {
+            flashTimer.Stop();
+            if (!frameIsTemporary)
+                return;
+            frameIsTemporary = false;
+            areaFrame?.Close();
+            areaFrame?.Dispose();
+            areaFrame = null;
         }
 
         protected override void OnShown(EventArgs e)
@@ -361,6 +407,8 @@ namespace ScreenshareHelper.VirtualMonitor
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             captureTimer.Stop();
+            flashTimer.Stop();
+            frameIsTemporary = false;
             areaFrame?.Close();
             areaFrame = null;
             base.OnFormClosing(e);
@@ -375,6 +423,8 @@ namespace ScreenshareHelper.VirtualMonitor
         public Task ReleaseResourcesAsync()
         {
             captureTimer.Stop();
+            flashTimer.Stop();
+            frameIsTemporary = false;
             try
             {
                 presenter?.Dispose();

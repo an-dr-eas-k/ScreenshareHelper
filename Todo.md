@@ -35,7 +35,7 @@ Priority: 🔴 high · 🟡 medium · 🟢 nice to have
 - [ ] 🟢 README: fix typos, add a GIF/screenshot of the tool in action.
 
 ## Done
-- [x] Windows stranded on the virtual monitor after a real monitor went away (dock, lid, monitor switch): the virtual monitor is removed on a physical layout change (Windows moves the windows off) and re-added once the layout is quiet, windows still on it are moved to the main monitor (also tray: "Move windows off the virtual monitor")
+- [x] Windows stranded on the virtual monitor after a real monitor went away (dock, lid, monitor switch): the virtual monitor is removed on a physical layout change (Windows moves the windows off) and re-added once the layout is quiet, windows still on it are moved to the main monitor (also tray: "Move windows off the virtual monitor"); the red frame is shown for 5 s whenever the shared area is set up again or windows were moved off, even if the frame is switched off
 - [x] Areas remembered per monitor layout (dock, lid closed, other primary monitor): known layouts restore their areas, a new one keeps them if they still lie on a monitor, otherwise asks to set the area (#23)
 - [x] Tray icon with modes Normal / Virtual camera / Virtual monitor (remembered, no window in camera/vmon mode, "Set area..."), red frame and mouse pointer toggles, Start with Windows, Setup (install/uninstall camera and Parsec driver) (#22)
 - [x] Robust capture: errors are retried instead of a permanent GDI fallback, error message cleared once capture works again; WGC dropped (exe 28 MB → 1.9 MB); CLI reduced to `-n`, `-i`, `--color` (#22)

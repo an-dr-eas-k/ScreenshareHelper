@@ -641,6 +641,12 @@ namespace ScreenshareHelper
         private const long TopologySettleMs = 20000;
         private long lastTopologyActivity = long.MinValue / 2;
 
+        // After resume the process runs again before Windows delivers PowerModeChanged/DisplaySettingsChanged, and
+        // TickCount64 may have counted the time asleep: the first watchdog tick would add the monitor at once and crash
+        // the driver (seen in the driver log: monitor creation 100 ms after resume, driver host dead 19 s later).
+        // So the watchdog notices on its own that it was not running for much longer than its interval.
+        private DateTime lastWatchdogTickUtc = DateTime.UtcNow;
+
         private bool watchdogBusy;
         private int watchdogFailures; // monitor re-creations failed in a row
         private bool repairOffered; // once per failure episode, the user may have declined
@@ -655,6 +661,12 @@ namespace ScreenshareHelper
         /// </summary>
         private async void VirtualMonitorWatchdog_Tick(object sender, EventArgs e)
         {
+            var nowUtc = DateTime.UtcNow;
+            var sinceLastTick = nowUtc - lastWatchdogTickUtc;
+            lastWatchdogTickUtc = nowUtc;
+            if (sinceLastTick > TimeSpan.FromMilliseconds(virtualMonitorWatchdog.Interval * 3) || sinceLastTick < TimeSpan.Zero)
+                Interlocked.Exchange(ref lastTopologyActivity, Environment.TickCount64);
+
             // hidden window = not in "Set area"; busy = installer running
             if (mode != AppMode.VirtualMonitor || busy || Visible || closing || watchdogBusy)
                 return;

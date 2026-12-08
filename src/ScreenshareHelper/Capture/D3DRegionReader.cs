@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.CompilerServices;
@@ -26,11 +27,16 @@ namespace ScreenshareHelper.Capture
             this.context = context;
         }
 
-        /// <summary>Stores a copy of a freshly captured monitor frame (GPU to GPU, cheap).</summary>
-        public void StoreFrame(ID3D11Texture2D frame)
+        /// <summary>
+        /// Stores a freshly captured monitor frame (GPU to GPU). With <paramref name="changed"/> (monitor-local
+        /// rectangles) only those regions are copied, and the frame only counts as new if one of them touches
+        /// <paramref name="watched"/> (monitor-local), so activity elsewhere on a big monitor costs next to nothing.
+        /// </summary>
+        public void StoreFrame(ID3D11Texture2D frame, IReadOnlyList<Rectangle> changed = null, Rectangle watched = default)
         {
             var desc = frame.Description;
-            if (lastFrame == null || lastFrame.Description.Width != desc.Width || lastFrame.Description.Height != desc.Height)
+            bool recreated = lastFrame == null || lastFrame.Description.Width != desc.Width || lastFrame.Description.Height != desc.Height;
+            if (recreated)
             {
                 lastFrame?.Dispose();
                 lastFrame = device.CreateTexture2D(new Texture2DDescription
@@ -46,8 +52,25 @@ namespace ScreenshareHelper.Capture
                     CPUAccessFlags = CpuAccessFlags.None
                 });
             }
-            context.CopyResource(lastFrame, frame);
-            hasNewFrame = true;
+            if (recreated || changed == null)
+            {
+                context.CopyResource(lastFrame, frame);
+                hasNewFrame = true;
+                return;
+            }
+
+            var bounds = new Rectangle(0, 0, (int)desc.Width, (int)desc.Height);
+            foreach (var rect in changed)
+            {
+                var r = Rectangle.Intersect(rect, bounds);
+                if (r.IsEmpty)
+                    continue;
+
+                var box = new Vortice.Mathematics.Box(r.Left, r.Top, 0, r.Right, r.Bottom, 1);
+                context.CopySubresourceRegion(lastFrame, 0, (uint)r.Left, (uint)r.Top, 0, frame, 0, box);
+                if (r.IntersectsWith(watched))
+                    hasNewFrame = true;
+            }
         }
 
         /// <summary>

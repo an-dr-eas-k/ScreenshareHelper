@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Runtime.CompilerServices;
+using Vortice;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
@@ -45,7 +48,8 @@ namespace ScreenshareHelper.Capture
                 if (info.LastPresentTime != 0) // 0 = only the mouse moved
                 {
                     using var texture = resource.QueryInterface<ID3D11Texture2D>();
-                    reader.StoreFrame(texture);
+                    var watched = new Rectangle(area.Location - (Size)outputBounds.Location, area.Size);
+                    reader.StoreFrame(texture, GetChangedRegions(info), watched);
                 }
             }
             finally
@@ -55,6 +59,40 @@ namespace ScreenshareHelper.Capture
             }
 
             return reader.Read(area, outputBounds, target);
+        }
+
+        /// <summary>Monitor-local rectangles that changed since the last frame, or null if unknown (then copy everything).</summary>
+        private List<Rectangle> GetChangedRegions(OutduplFrameInfo info)
+        {
+            if (info.TotalMetadataBufferSize == 0)
+                return null;
+
+            try
+            {
+                var regions = new List<Rectangle>();
+                var moves = new OutduplMoveRect[64];
+                var result = duplication.GetFrameMoveRects((uint)(moves.Length * Unsafe.SizeOf<OutduplMoveRect>()), moves, out uint moveBytes);
+                if (result.Failure)
+                    return null;
+                for (int i = 0; i < moveBytes / Unsafe.SizeOf<OutduplMoveRect>(); i++)
+                {
+                    var d = moves[i].DestinationRect;
+                    regions.Add(Rectangle.FromLTRB(d.Left, d.Top, d.Right, d.Bottom));
+                }
+
+                var dirty = new RawRect[256];
+                result = duplication.GetFrameDirtyRects((uint)(dirty.Length * Unsafe.SizeOf<RawRect>()), dirty, out uint dirtyBytes);
+                if (result.Failure)
+                    return null;
+                for (int i = 0; i < dirtyBytes / Unsafe.SizeOf<RawRect>(); i++)
+                    regions.Add(Rectangle.FromLTRB(dirty[i].Left, dirty[i].Top, dirty[i].Right, dirty[i].Bottom));
+
+                return regions;
+            }
+            catch (Exception)
+            {
+                return null; // buffer too small etc.: fall back to a full copy
+            }
         }
 
         private void CreateDuplication(Point point)

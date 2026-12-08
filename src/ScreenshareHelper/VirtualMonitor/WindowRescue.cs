@@ -16,19 +16,24 @@ namespace ScreenshareHelper.VirtualMonitor
     {
         private static readonly string[] ShellClasses = { "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW" };
 
-        /// <summary>Moves the windows lying (mostly) on a virtual monitor to the work area of a real monitor. Returns how many were moved.</summary>
+        // a window with less than this share of its area on real monitors counts as unreachable
+        private const double MinVisibleShare = 0.1;
+
+        /// <summary>
+        /// Moves the windows lying (mostly) on a virtual monitor, or outside every real monitor (e.g. above or beside the
+        /// virtual one, or left over after it was removed), to the work area of a real monitor. Returns how many were moved.
+        /// </summary>
         public static int MoveOffVirtualMonitors()
         {
             var displays = ParsecVirtualDisplay.AttachedDisplays().ToList();
             var virtualDisplays = displays.Where(d => ParsecVirtualDisplay.IsVirtualMonitor(d.monitorId)).ToList();
             var virtualBounds = virtualDisplays.Select(d => d.bounds).Where(b => !b.IsEmpty).ToList();
-            if (virtualBounds.Count == 0)
-                return 0;
 
             var virtualNames = virtualDisplays.Select(d => d.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var targets = Screen.AllScreens.Where(s => !virtualNames.Contains(s.DeviceName)).ToList();
             if (targets.Count == 0)
                 return 0;
+            var realBounds = targets.Select(s => s.Bounds).ToList();
             var workArea = (targets.FirstOrDefault(s => s.Primary) ?? targets[0]).WorkingArea;
 
             int moved = 0;
@@ -36,7 +41,7 @@ namespace ScreenshareHelper.VirtualMonitor
             {
                 try
                 {
-                    if (MoveIfStranded(hwnd, virtualBounds, workArea))
+                    if (MoveIfStranded(hwnd, virtualBounds, realBounds, workArea))
                         moved++;
                 }
                 catch (Exception ex)
@@ -48,7 +53,7 @@ namespace ScreenshareHelper.VirtualMonitor
             return moved;
         }
 
-        private static bool MoveIfStranded(IntPtr hwnd, List<Rectangle> virtualBounds, Rectangle workArea)
+        private static bool MoveIfStranded(IntPtr hwnd, List<Rectangle> virtualBounds, List<Rectangle> realBounds, Rectangle workArea)
         {
             if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || GetWindowTextLength(hwnd) == 0)
                 return false;
@@ -72,8 +77,11 @@ namespace ScreenshareHelper.VirtualMonitor
             var rect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
             if (rect.Width <= 0 || rect.Height <= 0)
                 return false;
-            var origin = virtualBounds.FirstOrDefault(b => Overlap(rect, b) * 2 > (long)rect.Width * rect.Height);
-            if (origin.IsEmpty)
+            long area = (long)rect.Width * rect.Height;
+            var origin = virtualBounds.FirstOrDefault(b => Overlap(rect, b) * 2 > area);
+            // monitors don't overlap, so the overlaps can be summed
+            long realVisible = realBounds.Sum(b => Overlap(rect, b));
+            if (origin.IsEmpty && realVisible >= area * MinVisibleShare)
                 return false;
 
             bool maximized = IsZoomed(hwnd);
@@ -84,10 +92,10 @@ namespace ScreenshareHelper.VirtualMonitor
                     rect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
             }
 
-            // keep the position relative to the monitor it was on
+            // keep the position relative to the virtual monitor it was on; a window outside every monitor is centered
             int width = Math.Min(rect.Width, workArea.Width), height = Math.Min(rect.Height, workArea.Height);
-            int x = workArea.X + Math.Clamp(rect.X - origin.X, 0, workArea.Width - width);
-            int y = workArea.Y + Math.Clamp(rect.Y - origin.Y, 0, workArea.Height - height);
+            int x = workArea.X + (origin.IsEmpty ? (workArea.Width - width) / 2 : Math.Clamp(rect.X - origin.X, 0, workArea.Width - width));
+            int y = workArea.Y + (origin.IsEmpty ? (workArea.Height - height) / 2 : Math.Clamp(rect.Y - origin.Y, 0, workArea.Height - height));
             // asynchronous: a hung window must not block us; a maximized one has to be in place before it is maximized again
             uint flags = SWP_NOZORDER | SWP_NOACTIVATE | (maximized ? 0 : SWP_ASYNCWINDOWPOS);
             bool ok = SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, flags);

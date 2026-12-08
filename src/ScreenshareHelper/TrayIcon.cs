@@ -36,7 +36,7 @@ namespace ScreenshareHelper
             rescueWindows = new ToolStripMenuItem("Move windows off the virtual monitor", null, async (s, e) =>
             {
                 int moved = await owner.RescueWindowsNowAsync();
-                ShowInfo(moved == 0 ? "No windows found on the virtual monitor." : $"Moved {moved} window(s) to the main monitor.");
+                ShowInfo(moved == 0 ? "No stranded windows found." : $"Moved {moved} window(s) to the main monitor.");
             });
             autostart = new ToolStripMenuItem("Start with Windows", null, (s, e) => Autostart = !Autostart);
 

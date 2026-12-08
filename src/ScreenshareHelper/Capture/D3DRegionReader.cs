@@ -48,7 +48,7 @@ namespace ScreenshareHelper.Capture
                     Format = Format.B8G8R8A8_UNorm,
                     SampleDescription = new SampleDescription(1, 0),
                     Usage = ResourceUsage.Default,
-                    BindFlags = BindFlags.None,
+                    BindFlags = BindFlags.ShaderResource | BindFlags.RenderTarget, // lets the GPU renderer read it as video processor input
                     CPUAccessFlags = CpuAccessFlags.None
                 });
             }
@@ -71,6 +71,20 @@ namespace ScreenshareHelper.Capture
                 if (r.IntersectsWith(watched))
                     hasNewFrame = true;
             }
+        }
+
+        /// <summary>The latest full monitor frame (GPU only), null before the first one.</summary>
+        public ID3D11Texture2D Frame => lastFrame;
+
+        /// <summary>For consumers that use <see cref="Frame"/> directly instead of <see cref="Read"/>: true if it changed since the last call or the area moved.</summary>
+        public bool TakeChange(Rectangle area)
+        {
+            if (lastFrame == null)
+                return false;
+            bool changed = hasNewFrame || area != lastArea;
+            hasNewFrame = false;
+            lastArea = area;
+            return changed;
         }
 
         /// <summary>

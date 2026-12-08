@@ -56,6 +56,37 @@ namespace ScreenshareHelper.Capture
             return false;
         }
 
+        /// <summary>
+        /// Like <see cref="Capture"/>, but leaves the pixels on the GPU. False if not available right now (DXGI is
+        /// failing or no part of the area is on a monitor): use <see cref="Capture"/>, which also takes care of retries and the fallback.
+        /// </summary>
+        internal bool TryCaptureGpu(Rectangle area, out GpuFrame frame, out bool changed)
+        {
+            frame = null;
+            changed = false;
+            if (dxgi == null)
+                return false;
+
+            try
+            {
+                if (!dxgi.CaptureGpu(area, out frame, out changed))
+                    return false;
+            }
+            catch (Exception ex)
+            {
+                // the next Capture call runs into the same problem and does the error handling
+                Debug.WriteLine($"GPU capture failed: {ex}");
+                return false;
+            }
+
+            dxgiWorked = true;
+            dxgiFailures = 0;
+            current = dxgi;
+            failingSince = 0;
+            lastError = null;
+            return true;
+        }
+
         private bool TryCapture(IScreenCapture capture, Rectangle area, Bitmap target, out bool changed)
         {
             try

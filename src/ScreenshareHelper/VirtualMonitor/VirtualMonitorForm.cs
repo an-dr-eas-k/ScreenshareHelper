@@ -26,6 +26,9 @@ namespace ScreenshareHelper.VirtualMonitor
         private readonly Timer captureTimer = new Timer();
         private Point lastCursorPos;
         private string shownError;
+        private GpuPresenter presenter;
+        private bool gpuFailed;      // GPU rendering threw once: stay on the CPU path
+        private bool gpuDirty = true; // the window has to be drawn again even if nothing changed
 
         public const string AutoResolution = "Auto";
 
@@ -189,6 +192,9 @@ namespace ScreenshareHelper.VirtualMonitor
                 areaFrame?.BringToTop();
             }
 
+            if (TryRenderOnGpu())
+                return;
+
             if (frame == null || frame.Size != area.Size)
             {
                 frame?.Dispose();
@@ -207,8 +213,87 @@ namespace ScreenshareHelper.VirtualMonitor
                 Invalidate();
         }
 
+        /// <summary>
+        /// Scales the area on the GPU straight into the window (no read-back, no GDI+ scaling). False if that is not
+        /// possible (then the CPU path is used): DXGI not working, no video processor, ...
+        /// </summary>
+        private bool TryRenderOnGpu()
+        {
+            if (gpuFailed)
+                return false;
+
+            try
+            {
+                if (!capture.TryCaptureGpu(area, out var gpuFrame, out bool changed))
+                {
+                    DisposePresenter();
+                    return false;
+                }
+                if (gpuFrame == null)
+                    return true; // desktop duplication lost for a moment, keep showing the last image
+
+                var cursorPos = Cursor.Position;
+                bool cursorMoved = Program.CopyMouse && cursorPos != lastCursorPos;
+                lastCursorPos = cursorPos;
+                if (!(changed || cursorMoved || gpuDirty) && presenter != null)
+                    return true;
+
+                var client = ClientSize;
+                if (presenter != null && (presenter.Size != client || !ReferenceEquals(presenter.Device, gpuFrame.Device)))
+                    DisposePresenter();
+                presenter ??= new GpuPresenter(gpuFrame.Device, gpuFrame.Context, Handle, client);
+
+                var dest = FitRectangle(area.Size, client);
+                // an area reaching beyond its monitor: the missing part stays black
+                double scale = (double)dest.Width / area.Width;
+                var sourceDest = new Rectangle(
+                    dest.X + (int)Math.Round(gpuFrame.SourceOffset.X * scale),
+                    dest.Y + (int)Math.Round(gpuFrame.SourceOffset.Y * scale),
+                    (int)Math.Round(gpuFrame.Source.Width * scale),
+                    (int)Math.Round(gpuFrame.Source.Height * scale));
+                presenter.Present(gpuFrame.Texture, gpuFrame.Source, sourceDest, hdc =>
+                {
+                    using var g = Graphics.FromHdc(hdc);
+                    if (Program.CopyMouse)
+                        DrawMousePointer(g, dest);
+                });
+                gpuDirty = false;
+                shownError = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"GPU rendering failed, using the CPU: {ex}");
+                gpuFailed = true;
+                DisposePresenter();
+                return false;
+            }
+        }
+
+        private void DisposePresenter()
+        {
+            if (presenter == null)
+                return;
+            presenter.Dispose();
+            presenter = null;
+            gpuDirty = true;
+            Invalidate();
+        }
+
+        // the swap chain owns the window's pixels while rendering on the GPU: no GDI background or content
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (presenter == null)
+                base.OnPaintBackground(e);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (presenter != null)
+            {
+                gpuDirty = true; // redrawn with the next tick
+                return;
+            }
             base.OnPaint(e);
             if (frame == null)
                 return;
@@ -292,6 +377,7 @@ namespace ScreenshareHelper.VirtualMonitor
             captureTimer.Stop();
             try
             {
+                presenter?.Dispose();
                 capture?.Dispose();
             }
             catch (Exception ex)
@@ -299,6 +385,7 @@ namespace ScreenshareHelper.VirtualMonitor
                 Debug.WriteLine(ex);
             }
             capture = null;
+            presenter = null;
             areaFrame?.Dispose();
             areaFrame = null;
             var removed = display;

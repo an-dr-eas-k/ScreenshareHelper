@@ -27,13 +27,42 @@ namespace ScreenshareHelper.Capture
 
         public bool Capture(Rectangle area, Bitmap target)
         {
+            return Acquire(area) && reader.Read(area, outputBounds, target);
+        }
+
+        /// <summary>
+        /// GPU path: no read-back, the caller renders <paramref name="frame"/> itself. Returns false if that is not possible
+        /// (no part of the area is on the monitor); then <see cref="Capture"/> has to be used.
+        /// </summary>
+        internal bool CaptureGpu(Rectangle area, out GpuFrame frame, out bool changed)
+        {
+            frame = null;
+            changed = false;
+            var center = new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
+            if (duplication == null || !outputBounds.Contains(center))
+                CreateDuplication(center);
+            var visible = Rectangle.Intersect(area, outputBounds); // the part of the area on this monitor
+            if (visible.IsEmpty)
+                return false;
+
+            if (Acquire(area) && reader.Frame != null)
+            {
+                changed = reader.TakeChange(area);
+                frame = new GpuFrame(device, context, reader.Frame, new Rectangle(visible.Location - (Size)outputBounds.Location, visible.Size), visible.Location - (Size)area.Location);
+            }
+            return true;
+        }
+
+        /// <summary>Fetches the newest monitor frame into the reader. False if the duplication was lost (it is recreated on the next call).</summary>
+        private bool Acquire(Rectangle area)
+        {
             var center = new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
             if (duplication == null || !outputBounds.Contains(center))
                 CreateDuplication(center);
 
             var result = duplication.AcquireNextFrame(0, out var info, out IDXGIResource resource);
             if (result.Code == Vortice.DXGI.ResultCode.WaitTimeout.Code)
-                return reader.Read(area, outputBounds, target); // nothing new on screen, but the area might have changed
+                return true; // nothing new on screen, but the area might have changed
 
             if (result.Code == Vortice.DXGI.ResultCode.AccessLost.Code)
             {
@@ -58,7 +87,7 @@ namespace ScreenshareHelper.Capture
                 duplication.ReleaseFrame();
             }
 
-            return reader.Read(area, outputBounds, target);
+            return true;
         }
 
         /// <summary>Monitor-local rectangles that changed since the last frame, or null if unknown (then copy everything).</summary>

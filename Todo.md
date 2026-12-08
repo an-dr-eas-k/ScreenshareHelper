@@ -16,7 +16,7 @@ Priority: 🔴 high · 🟡 medium · 🟢 nice to have
 - [ ] 🟡 **Global hotkey** to (re)set the capture area or toggle mouse mirroring without focusing the window.
 - [ ] 🟡 **Capture follow-ups**: DXGI only captures the monitor under the area center (no areas spanning two monitors) and ignore rotated monitors; double-buffered staging texture to cut the ~5 ms readback stall; WinForms timer caps at ~20–30 ticks/s.
 - [ ] 🟡 **Virtual camera follow-ups**: feedback from the pre-release (Teams image quality, other apps); code signing for the camera DLL.
-- [ ] 🟡 **Virtual monitor follow-ups**: render on the GPU (D3D11 swap chain, the DXGI frame is already a texture) instead of GDI+ scaling on the CPU; exact resolutions via custom modes (`HKLM\SOFTWARE\Parsecdd`, needs admin); silent driver install (`/S`, verify the Parsec signature) instead of running the interactive installer; "give control" in Teams maps to the virtual monitor, not the area; feedback from the pre-release.
+- [ ] 🟡 **Virtual monitor follow-ups**: exact resolutions via custom modes (`HKLM\SOFTWARE\Parsecdd`, needs admin); silent driver install (`/S`, verify the Parsec signature) instead of running the interactive installer; "give control" in Teams maps to the virtual monitor, not the area; feedback from the pre-release.
 - [ ] 🟢 **Highlight mouse clicks** in the mirrored image (helpful in presentations).
 - [ ] 🟢 **Profiles**: save/restore several named capture areas (e.g. `--profile left-half`).
 
@@ -35,6 +35,7 @@ Priority: 🔴 high · 🟡 medium · 🟢 nice to have
 - [ ] 🟢 README: fix typos, add a GIF/screenshot of the tool in action.
 
 ## Done
+- [x] Performance: DXGI capture copies only the changed regions and ignores activity outside the shared area; the virtual monitor scales the area on the GPU (D3D11 video processor into a swap chain of the window, mouse pointer drawn on top with GDI) instead of GDI+ scaling on the CPU, CPU use of the app dropped from ~0.55 to ~0.07 cores; falls back to the CPU path if the GPU path fails
 - [x] Areas remembered per monitor layout (dock, lid closed, other primary monitor): known layouts restore their areas, a new one keeps them if they still lie on a monitor, otherwise asks to set the area (#23)
 - [x] Tray icon with modes Normal / Virtual camera / Virtual monitor (remembered, no window in camera/vmon mode, "Set area..."), red frame and mouse pointer toggles, Start with Windows, Setup (install/uninstall camera and Parsec driver) (#22)
 - [x] Robust capture: errors are retried instead of a permanent GDI fallback, error message cleared once capture works again; WGC dropped (exe 28 MB → 1.9 MB); CLI reduced to `-n`, `-i`, `--color` (#22)
